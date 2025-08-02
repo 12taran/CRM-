@@ -1020,19 +1020,36 @@ app.get('/api/users', authenticateToken, async (req, res) => {
 // Get all tasks
 app.get('/api/tasks', authenticateToken, async (req, res) => {
   try {
+    const { status } = req.query;
+    
     let query = `
       SELECT t.*, 
              assigned_user.first_name || ' ' || assigned_user.last_name as assigned_to_name,
-             assigned_user.username as assigned_to_username
+             assigned_user.username as assigned_to_username,
+             assigner.first_name || ' ' || assigner.last_name as assigned_by_name,
+             assigner.username as assigned_by_username
       FROM tasks t
       LEFT JOIN users assigned_user ON t.assigned_to = assigned_user.id
+      LEFT JOIN users assigner ON t.assigned_by = assigner.id
     `;
     
     const params = [];
+    let paramCount = 0;
     
+    // RBAC: Users can only see tasks assigned to them
     if (req.user.role !== 'admin') {
-      query += ' WHERE t.assigned_to = $1';
+      paramCount++;
+      query += ` WHERE t.assigned_to = $${paramCount}`;
       params.push(req.user.id);
+    } else {
+      query += ' WHERE 1=1';
+    }
+    
+    // Add status filter
+    if (status) {
+      paramCount++;
+      query += ` AND t.status = $${paramCount}`;
+      params.push(status);
     }
     
     query += ' ORDER BY t.created_at DESC';
@@ -1064,6 +1081,93 @@ app.post('/api/tasks', authenticateToken, async (req, res) => {
     res.status(201).json({ message: 'Task created successfully', task: result.rows[0] });
   } catch (error) {
     console.error('Create task error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Update task (Users can update their assigned tasks, Admin can update any task)
+app.put('/api/tasks/:id', authenticateToken, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status, title, description, priority, dueDate } = req.body;
+
+    // Check if task exists and user has permission to update it
+    let checkQuery = 'SELECT * FROM tasks WHERE id = $1';
+    const checkParams = [id];
+
+    if (req.user.role !== 'admin') {
+      checkQuery += ' AND assigned_to = $2';
+      checkParams.push(req.user.id);
+    }
+
+    const existingTask = await pool.query(checkQuery, checkParams);
+
+    if (existingTask.rows.length === 0) {
+      return res.status(404).json({ error: 'Task not found or access denied' });
+    }
+
+    // Build update query dynamically based on provided fields
+    const updateFields = [];
+    const updateValues = [];
+    let paramCount = 1;
+
+    if (status !== undefined) {
+      updateFields.push(`status = $${paramCount}`);
+      updateValues.push(status);
+      paramCount++;
+    }
+
+    if (title !== undefined && req.user.role === 'admin') {
+      updateFields.push(`title = $${paramCount}`);
+      updateValues.push(title);
+      paramCount++;
+    }
+
+    if (description !== undefined && req.user.role === 'admin') {
+      updateFields.push(`description = $${paramCount}`);
+      updateValues.push(description);
+      paramCount++;
+    }
+
+    if (priority !== undefined && req.user.role === 'admin') {
+      updateFields.push(`priority = $${paramCount}`);
+      updateValues.push(priority);
+      paramCount++;
+    }
+
+    if (dueDate !== undefined && req.user.role === 'admin') {
+      updateFields.push(`due_date = $${paramCount}`);
+      updateValues.push(dueDate);
+      paramCount++;
+    }
+
+    if (updateFields.length === 0) {
+      return res.status(400).json({ error: 'No valid fields to update' });
+    }
+
+    // Add completed_at timestamp if status is being set to completed
+    if (status === 'completed') {
+      updateFields.push(`completed_at = CURRENT_TIMESTAMP`);
+    }
+
+    updateFields.push(`updated_at = CURRENT_TIMESTAMP`);
+    updateValues.push(id);
+
+    const updateQuery = `
+      UPDATE tasks 
+      SET ${updateFields.join(', ')}
+      WHERE id = $${paramCount}
+      RETURNING *
+    `;
+
+    const result = await pool.query(updateQuery, updateValues);
+
+    res.json({
+      message: 'Task updated successfully',
+      task: result.rows[0]
+    });
+  } catch (error) {
+    console.error('Update task error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

@@ -11,6 +11,29 @@ const AdminDashboard = () => {
   const [users, setUsers] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
+  
+  // New states for task assignment and user creation
+  const [showTaskForm, setShowTaskForm] = useState(false);
+  const [showUserForm, setShowUserForm] = useState(false);
+  const [taskFormData, setTaskFormData] = useState({
+    title: '',
+    description: '',
+    assignedTo: '',
+    priority: 'medium',
+    dueDate: ''
+  });
+  const [userFormData, setUserFormData] = useState({
+    username: '',
+    email: '',
+    password: '',
+    firstName: '',
+    lastName: '',
+    phone: '',
+    role: 'user',
+    departmentId: '',
+    salary: ''
+  });
+  const [departments, setDepartments] = useState([]);
 
   useEffect(() => {
     if (user?.role === 'admin') {
@@ -23,13 +46,14 @@ const AdminDashboard = () => {
       const token = localStorage.getItem('token');
       const headers = { 'Authorization': `Bearer ${token}` };
 
-      // Fetch all data
-      const [statsRes, expensesRes, leavesRes, usersRes, tasksRes] = await Promise.all([
+      // Fetch all data including departments
+      const [statsRes, expensesRes, leavesRes, usersRes, tasksRes, deptRes] = await Promise.all([
         fetch('http://localhost:3001/api/reports/dashboard/stats', { headers }),
         fetch('http://localhost:3001/api/expenses', { headers }),
         fetch('http://localhost:3001/api/leaves', { headers }),
         fetch('http://localhost:3001/api/users', { headers }),
-        fetch('http://localhost:3001/api/tasks', { headers })
+        fetch('http://localhost:3001/api/tasks', { headers }),
+        fetch('http://localhost:3001/api/departments', { headers })
       ]);
 
       if (statsRes.ok) setStats(await statsRes.json());
@@ -37,6 +61,7 @@ const AdminDashboard = () => {
       if (leavesRes.ok) setLeaves(await leavesRes.json());
       if (usersRes.ok) setUsers(await usersRes.json());
       if (tasksRes.ok) setTasks(await tasksRes.json());
+      if (deptRes.ok) setDepartments(await deptRes.json());
 
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
@@ -136,6 +161,128 @@ const AdminDashboard = () => {
     }
   };
 
+  // Task Assignment Functions
+  const handleCreateTask = async (e) => {
+    e.preventDefault();
+    
+    if (!taskFormData.title || !taskFormData.assignedTo) {
+      toast.error('Title and assigned user are required');
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch('http://localhost:3001/api/tasks', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          title: taskFormData.title,
+          description: taskFormData.description,
+          assignedTo: parseInt(taskFormData.assignedTo),
+          priority: taskFormData.priority,
+          dueDate: taskFormData.dueDate || null
+        })
+      });
+
+      if (response.ok) {
+        toast.success('Task assigned successfully');
+        setShowTaskForm(false);
+        setTaskFormData({
+          title: '',
+          description: '',
+          assignedTo: '',
+          priority: 'medium',
+          dueDate: ''
+        });
+        fetchDashboardData();
+      } else {
+        const error = await response.json();
+        toast.error(error.error || 'Failed to create task');
+      }
+    } catch (error) {
+      console.error('Error creating task:', error);
+      toast.error('Failed to create task');
+    }
+  };
+
+  const handleUpdateTaskStatus = async (taskId, newStatus) => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch(`http://localhost:3001/api/tasks/${taskId}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ status: newStatus })
+      });
+
+      if (response.ok) {
+        toast.success('Task status updated');
+        fetchDashboardData();
+      } else {
+        toast.error('Failed to update task status');
+      }
+    } catch (error) {
+      console.error('Error updating task:', error);
+      toast.error('Failed to update task');
+    }
+  };
+
+  // User Creation Functions
+  const handleCreateUser = async (e) => {
+    e.preventDefault();
+    
+    if (!userFormData.username || !userFormData.email || !userFormData.password || 
+        !userFormData.firstName || !userFormData.lastName) {
+      toast.error('All required fields must be filled');
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch('http://localhost:3001/api/auth/register', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          ...userFormData,
+          departmentId: userFormData.departmentId ? parseInt(userFormData.departmentId) : null,
+          salary: userFormData.salary ? parseFloat(userFormData.salary) : null,
+          isAdminCreating: true
+        })
+      });
+
+      if (response.ok) {
+        toast.success('User created successfully');
+        setShowUserForm(false);
+        setUserFormData({
+          username: '',
+          email: '',
+          password: '',
+          firstName: '',
+          lastName: '',
+          phone: '',
+          role: 'user',
+          departmentId: '',
+          salary: ''
+        });
+        fetchDashboardData();
+      } else {
+        const error = await response.json();
+        toast.error(error.error || 'Failed to create user');
+      }
+    } catch (error) {
+      console.error('Error creating user:', error);
+      toast.error('Failed to create user');
+    }
+  };
+
   if (user?.role !== 'admin') {
     return (
       <div className="flex items-center justify-center h-64">
@@ -175,7 +322,9 @@ const AdminDashboard = () => {
               { id: 'expenses', name: 'Expenses', icon: '💰' },
               { id: 'leaves', name: 'Leave Requests', icon: '🏖️' },
               { id: 'users', name: 'Users', icon: '👥' },
-              { id: 'tasks', name: 'Tasks', icon: '📋' }
+              { id: 'tasks', name: 'Tasks', icon: '📋' },
+              { id: 'assign-tasks', name: 'Assign Tasks', icon: '✅' },
+              { id: 'create-user', name: 'Create User', icon: '👤' }
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -532,6 +681,460 @@ const AdminDashboard = () => {
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                           {task.due_date ? new Date(task.due_date).toLocaleDateString() : 'No due date'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Task Assignment Tab */}
+        {activeTab === 'assign-tasks' && (
+          <div className="space-y-6">
+            <div className="flex justify-between items-center">
+              <h2 className="text-2xl font-bold text-gray-900">Task Assignment</h2>
+              <button
+                onClick={() => setShowTaskForm(true)}
+                className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-lg flex items-center"
+              >
+                <span className="mr-2">+</span>
+                Assign New Task
+              </button>
+            </div>
+
+            {/* Task Assignment Form Modal */}
+            {showTaskForm && (
+              <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                <div className="bg-white rounded-lg p-6 w-full max-w-md max-h-screen overflow-y-auto">
+                  <h3 className="text-lg font-bold mb-4">Assign New Task</h3>
+                  <form onSubmit={handleCreateTask} className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Task Title *
+                      </label>
+                      <input
+                        type="text"
+                        value={taskFormData.title}
+                        onChange={(e) => setTaskFormData({...taskFormData, title: e.target.value})}
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                        placeholder="Enter task title"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Description
+                      </label>
+                      <textarea
+                        value={taskFormData.description}
+                        onChange={(e) => setTaskFormData({...taskFormData, description: e.target.value})}
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                        rows="3"
+                        placeholder="Task description..."
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Assign To *
+                      </label>
+                      <select
+                        value={taskFormData.assignedTo}
+                        onChange={(e) => setTaskFormData({...taskFormData, assignedTo: e.target.value})}
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                        required
+                      >
+                        <option value="">Select User</option>
+                        {users.filter(user => user.role !== 'admin').map(user => (
+                          <option key={user.id} value={user.id}>
+                            {user.first_name} {user.last_name} ({user.username})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Priority
+                      </label>
+                      <select
+                        value={taskFormData.priority}
+                        onChange={(e) => setTaskFormData({...taskFormData, priority: e.target.value})}
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                      >
+                        <option value="low">Low</option>
+                        <option value="medium">Medium</option>
+                        <option value="high">High</option>
+                        <option value="urgent">Urgent</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Due Date
+                      </label>
+                      <input
+                        type="date"
+                        value={taskFormData.dueDate}
+                        onChange={(e) => setTaskFormData({...taskFormData, dueDate: e.target.value})}
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                        min={new Date().toISOString().split('T')[0]}
+                      />
+                    </div>
+
+                    <div className="flex space-x-3">
+                      <button
+                        type="submit"
+                        className="flex-1 bg-blue-500 hover:bg-blue-600 text-white py-2 rounded-lg"
+                      >
+                        Assign Task
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowTaskForm(false);
+                          setTaskFormData({
+                            title: '',
+                            description: '',
+                            assignedTo: '',
+                            priority: 'medium',
+                            dueDate: ''
+                          });
+                        }}
+                        className="flex-1 bg-gray-500 hover:bg-gray-600 text-white py-2 rounded-lg"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
+
+            {/* Tasks List with Status Management */}
+            <div className="bg-white rounded-lg shadow overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Task</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Assigned To</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Priority</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Due Date</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {tasks.map((task) => (
+                      <tr key={task.id} className="hover:bg-gray-50">
+                        <td className="px-6 py-4">
+                          <div className="text-sm font-medium text-gray-900">{task.title}</div>
+                          {task.description && (
+                            <div className="text-sm text-gray-500 max-w-xs truncate">{task.description}</div>
+                          )}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="text-sm text-gray-900">{task.assigned_to_name}</div>
+                          <div className="text-sm text-gray-500">{task.assigned_to_username}</div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                            task.priority === 'urgent' ? 'text-red-800 bg-red-100' :
+                            task.priority === 'high' ? 'text-orange-800 bg-orange-100' :
+                            task.priority === 'medium' ? 'text-yellow-800 bg-yellow-100' :
+                            'text-green-800 bg-green-100'
+                          }`}>
+                            {task.priority}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <select
+                            value={task.status}
+                            onChange={(e) => handleUpdateTaskStatus(task.id, e.target.value)}
+                            className={`text-xs font-semibold rounded-full px-2 py-1 border-0 ${
+                              task.status === 'completed' ? 'text-green-800 bg-green-100' :
+                              task.status === 'in_progress' ? 'text-blue-800 bg-blue-100' :
+                              task.status === 'cancelled' ? 'text-red-800 bg-red-100' :
+                              'text-gray-800 bg-gray-100'
+                            }`}
+                          >
+                            <option value="pending">Pending</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="completed">Completed</option>
+                            <option value="cancelled">Cancelled</option>
+                          </select>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                          {task.due_date ? new Date(task.due_date).toLocaleDateString() : 'No due date'}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm">
+                          <div className="flex space-x-2">
+                            <span className={`px-2 py-1 text-xs rounded-full ${
+                              task.status === 'completed' ? 'bg-green-100 text-green-800' :
+                              task.status === 'in_progress' ? 'bg-blue-100 text-blue-800' :
+                              task.status === 'pending' ? 'bg-yellow-100 text-yellow-800' :
+                              'bg-red-100 text-red-800'
+                            }`}>
+                              {task.status === 'completed' ? '✅ Done' :
+                               task.status === 'in_progress' ? '🔄 Working' :
+                               task.status === 'pending' ? '⏳ Pending' : '❌ Cancelled'}
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* User Creation Tab */}
+        {activeTab === 'create-user' && (
+          <div className="space-y-6">
+            <div className="flex justify-between items-center">
+              <h2 className="text-2xl font-bold text-gray-900">User Management</h2>
+              <button
+                onClick={() => setShowUserForm(true)}
+                className="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-lg flex items-center"
+              >
+                <span className="mr-2">+</span>
+                Create New User
+              </button>
+            </div>
+
+            {/* User Creation Form Modal */}
+            {showUserForm && (
+              <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                <div className="bg-white rounded-lg p-6 w-full max-w-md max-h-screen overflow-y-auto">
+                  <h3 className="text-lg font-bold mb-4">Create New User</h3>
+                  <form onSubmit={handleCreateUser} className="space-y-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          First Name *
+                        </label>
+                        <input
+                          type="text"
+                          value={userFormData.firstName}
+                          onChange={(e) => setUserFormData({...userFormData, firstName: e.target.value})}
+                          className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          Last Name *
+                        </label>
+                        <input
+                          type="text"
+                          value={userFormData.lastName}
+                          onChange={(e) => setUserFormData({...userFormData, lastName: e.target.value})}
+                          className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Username *
+                      </label>
+                      <input
+                        type="text"
+                        value={userFormData.username}
+                        onChange={(e) => setUserFormData({...userFormData, username: e.target.value})}
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                        placeholder="john.doe"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Email *
+                      </label>
+                      <input
+                        type="email"
+                        value={userFormData.email}
+                        onChange={(e) => setUserFormData({...userFormData, email: e.target.value})}
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                        placeholder="john.doe@company.com"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Password *
+                      </label>
+                      <input
+                        type="password"
+                        value={userFormData.password}
+                        onChange={(e) => setUserFormData({...userFormData, password: e.target.value})}
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                        placeholder="Minimum 6 characters"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Phone
+                      </label>
+                      <input
+                        type="tel"
+                        value={userFormData.phone}
+                        onChange={(e) => setUserFormData({...userFormData, phone: e.target.value})}
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                        placeholder="+91-9876543210"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Role
+                      </label>
+                      <select
+                        value={userFormData.role}
+                        onChange={(e) => setUserFormData({...userFormData, role: e.target.value})}
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                      >
+                        <option value="user">User</option>
+                        <option value="manager">Manager</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Department
+                      </label>
+                      <select
+                        value={userFormData.departmentId}
+                        onChange={(e) => setUserFormData({...userFormData, departmentId: e.target.value})}
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                      >
+                        <option value="">Select Department</option>
+                        {departments.map(dept => (
+                          <option key={dept.id} value={dept.id}>
+                            {dept.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Salary
+                      </label>
+                      <input
+                        type="number"
+                        value={userFormData.salary}
+                        onChange={(e) => setUserFormData({...userFormData, salary: e.target.value})}
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                        placeholder="50000"
+                      />
+                    </div>
+
+                    <div className="flex space-x-3">
+                      <button
+                        type="submit"
+                        className="flex-1 bg-green-500 hover:bg-green-600 text-white py-2 rounded-lg"
+                      >
+                        Create User
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowUserForm(false);
+                          setUserFormData({
+                            username: '',
+                            email: '',
+                            password: '',
+                            firstName: '',
+                            lastName: '',
+                            phone: '',
+                            role: 'user',
+                            departmentId: '',
+                            salary: ''
+                          });
+                        }}
+                        className="flex-1 bg-gray-500 hover:bg-gray-600 text-white py-2 rounded-lg"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
+
+            {/* Users List */}
+            <div className="bg-white rounded-lg shadow overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">User</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Email</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Role</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Department</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Login Credentials</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {users.map((user) => (
+                      <tr key={user.id} className="hover:bg-gray-50">
+                        <td className="px-6 py-4">
+                          <div className="flex items-center">
+                            <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center">
+                              <span className="text-sm font-medium text-gray-600">
+                                {user.first_name?.[0]}{user.last_name?.[0]}
+                              </span>
+                            </div>
+                            <div className="ml-4">
+                              <div className="text-sm font-medium text-gray-900">
+                                {user.first_name} {user.last_name}
+                              </div>
+                              <div className="text-sm text-gray-500">@{user.username}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                          {user.email}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                            user.role === 'admin' ? 'text-purple-800 bg-purple-100' :
+                            user.role === 'manager' ? 'text-blue-800 bg-blue-100' :
+                            'text-green-800 bg-green-100'
+                          }`}>
+                            {user.role}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                          {user.department_name || 'Not assigned'}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
+                            user.is_active ? 'text-green-800 bg-green-100' : 'text-red-800 bg-red-100'
+                          }`}>
+                            {user.is_active ? 'Active' : 'Inactive'}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm">
+                          <div className="bg-gray-50 p-2 rounded border">
+                            <div><strong>Username:</strong> {user.username}</div>
+                            <div><strong>Password:</strong> password123</div>
+                          </div>
                         </td>
                       </tr>
                     ))}
