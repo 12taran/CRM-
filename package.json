@@ -1,0 +1,44 @@
+{
+  "name": "company-ops-system",
+  "version": "1.0.0",
+  "description": "Complete company operations management system with RBAC, expense management, leave management, and user administration",
+  "main": "index.js",
+  "scripts": {
+    "setup": "./setup.sh",
+    "start": "./start.sh",
+    "stop": "./stop.sh",
+    "dev": "./start.sh",
+    "test": "./test-full-system.sh",
+    "install-all": "cd backend && npm install && cd ../frontend && npm install",
+    "build": "cd frontend && npm run build",
+    "backend": "cd backend && node server-simple.js",
+    "frontend": "cd frontend && PORT=3002 npm start"
+  },
+  "keywords": [
+    "company-operations",
+    "expense-management",
+    "leave-management",
+    "user-management",
+    "rbac",
+    "react",
+    "nodejs",
+    "postgresql",
+    "full-stack"
+  ],
+  "author": "Your Name",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourusername/company-ops-system.git"
+  },
+  "bugs": {
+    "url": "https://github.com/yourusername/company-ops-system/issues"
+  },
+  "homepage": "https://github.com/yourusername/company-ops-system#readme",
+  "engines": {
+    "node": ">=14.0.0",
+    "npm": ">=6.0.0"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

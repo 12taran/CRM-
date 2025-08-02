@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  database:
+    image: postgres:15
+    container_name: company-ops-db
+    environment:
+      POSTGRES_DB: company_ops
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password123
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - company-ops-network
+
+  # Backend API
+  backend:
+    build: ./backend
+    container_name: company-ops-backend
+    environment:
+      NODE_ENV: development
+      DB_HOST: database
+      DB_PORT: 5432
+      DB_NAME: company_ops
+      DB_USER: admin
+      DB_PASSWORD: password123
+      JWT_SECRET: your-secret-key-here
+    ports:
+      - "3001:3001"
+    depends_on:
+      - database
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    networks:
+      - company-ops-network
+
+  # Frontend React App
+  frontend:
+    build: ./frontend
+    container_name: company-ops-frontend
+    environment:
+      REACT_APP_API_URL: http://localhost:3001
+    ports:
+      - "3002:3000"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    networks:
+      - company-ops-network
+
+volumes:
+  postgres_data:
+
+networks:
+  company-ops-network:
+    driver: bridge
