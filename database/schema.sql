@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS expense_requests (
     category VARCHAR(50) NOT NULL,
     request_type VARCHAR(20) DEFAULT 'expense' CHECK (request_type IN ('expense', 'purchase', 'reimbursement')),
     receipt_path VARCHAR(500),
+    expense_date DATE DEFAULT CURRENT_DATE,
     status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
     approved_by INTEGER REFERENCES users(id),
     approved_at TIMESTAMP,
@@ -167,6 +168,20 @@ CREATE TABLE IF NOT EXISTS user_documents (
     uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Create financial_uploads table for reports functionality
+CREATE TABLE IF NOT EXISTS financial_uploads (
+    id SERIAL PRIMARY KEY,
+    filename VARCHAR(255) NOT NULL,
+    upload_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    uploaded_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    data_count INTEGER DEFAULT 0,
+    file_path VARCHAR(500),
+    processing_status VARCHAR(20) DEFAULT 'completed' CHECK (processing_status IN ('pending', 'processing', 'completed', 'failed')),
+    error_message TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Create indexes for better performance
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
@@ -179,6 +194,8 @@ CREATE INDEX IF NOT EXISTS idx_tasks_assigned_to ON tasks(assigned_to);
 CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
 CREATE INDEX IF NOT EXISTS idx_attendance_user_date ON attendance(user_id, date);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
+CREATE INDEX IF NOT EXISTS idx_financial_uploads_user ON financial_uploads(uploaded_by);
+CREATE INDEX IF NOT EXISTS idx_financial_uploads_date ON financial_uploads(upload_date);
 
 -- Add foreign key constraint for department manager
 ALTER TABLE departments ADD CONSTRAINT fk_departments_manager 
@@ -213,6 +230,9 @@ CREATE TRIGGER update_projects_updated_at BEFORE UPDATE ON projects
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 CREATE TRIGGER update_attendance_updated_at BEFORE UPDATE ON attendance 
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_financial_uploads_updated_at BEFORE UPDATE ON financial_uploads 
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 -- Grant permissions

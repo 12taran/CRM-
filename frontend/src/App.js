@@ -17,6 +17,11 @@ import Expenses from './pages/Expenses';
 import UserExpenses from './pages/UserExpenses';
 import UserLeaves from './pages/UserLeaves';
 import Profile from './pages/Profile';
+import Attendance from './pages/Attendance';
+import AttendanceReport from './pages/AttendanceReport';
+import FinancialDashboardTest from './components/FinancialDashboardTest';
+import FinancialDashboardComplete from './components/FinancialDashboardComplete';
+import FinancialReportsComplete from './components/FinancialReportsComplete';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -47,6 +52,11 @@ function App() {
                 <Route path="departments" element={<Departments />} />
                 <Route path="expenses" element={<UserExpenses />} />
                 <Route path="leaves" element={<UserLeaves />} />
+                <Route path="attendance" element={<Attendance />} />
+                <Route path="attendance-report" element={<AttendanceReport />} />
+                <Route path="financial-test" element={<FinancialDashboardTest />} />
+                <Route path="financial" element={<FinancialDashboardComplete />} />
+                <Route path="financial-reports" element={<FinancialReportsComplete />} />
                 <Route path="profile" element={<Profile />} />
               </Route>
             </Routes>

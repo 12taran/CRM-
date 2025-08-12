@@ -4,7 +4,7 @@ const pool = new Pool({
   user: process.env.DB_USER || 'company_user',
   host: process.env.DB_HOST || 'localhost',
   database: process.env.DB_NAME || 'company_ops',
-  password: process.env.DB_PASSWORD || 'password123',
+  password: process.env.DB_PASSWORD || 'company_password',
   port: process.env.DB_PORT || 5432,
 });
 

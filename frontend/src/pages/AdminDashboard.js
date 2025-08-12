@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
+import Reports from '../components/Reports';
+import FinancialDashboard from '../components/FinancialDashboard';
 
 const AdminDashboard = () => {
   const { user } = useAuth();
@@ -11,6 +13,9 @@ const AdminDashboard = () => {
   const [users, setUsers] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [attendanceSummary, setAttendanceSummary] = useState(null);
+  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
+  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   
   // New states for task assignment and user creation
   const [showTaskForm, setShowTaskForm] = useState(false);
@@ -63,11 +68,35 @@ const AdminDashboard = () => {
       if (tasksRes.ok) setTasks(await tasksRes.json());
       if (deptRes.ok) setDepartments(await deptRes.json());
 
+      // Fetch attendance summary
+      await fetchAttendanceSummary();
+
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
       toast.error('Failed to load dashboard data');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchAttendanceSummary = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch(
+        `http://localhost:3001/api/attendance/summary?month=${selectedMonth}&year=${selectedYear}`,
+        {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        }
+      );
+      
+      if (response.ok) {
+        const data = await response.json();
+        setAttendanceSummary(data);
+      }
+    } catch (error) {
+      console.error('Error fetching attendance summary:', error);
     }
   };
 
@@ -113,6 +142,35 @@ const AdminDashboard = () => {
       }
     } catch (error) {
       toast.error('Failed to reject expense');
+    }
+  };
+
+  const handleExportExpenses = async (format) => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch(`http://localhost:3001/api/expenses/export/${format}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+
+      if (response.ok) {
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `expenses_export.${format === 'excel' ? 'xlsx' : 'csv'}`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+        toast.success(`Expenses exported to ${format.toUpperCase()} successfully!`);
+      } else {
+        toast.error('Failed to export expenses');
+      }
+    } catch (error) {
+      console.error('Export error:', error);
+      toast.error('Failed to export expenses');
     }
   };
 
@@ -319,10 +377,13 @@ const AdminDashboard = () => {
           <nav className="flex space-x-8">
             {[
               { id: 'overview', name: 'Overview', icon: '📊' },
+              { id: 'financial', name: 'Financial Dashboard', icon: '💹' },
               { id: 'expenses', name: 'Expenses', icon: '💰' },
               { id: 'leaves', name: 'Leave Requests', icon: '🏖️' },
               { id: 'users', name: 'Users', icon: '👥' },
               { id: 'tasks', name: 'Tasks', icon: '📋' },
+              { id: 'attendance', name: 'Attendance', icon: '⏰' },
+              { id: 'reports', name: 'Reports', icon: '📈' },
               { id: 'assign-tasks', name: 'Assign Tasks', icon: '✅' },
               { id: 'create-user', name: 'Create User', icon: '👤' }
             ].map((tab) => (
@@ -404,12 +465,34 @@ const AdminDashboard = () => {
           </div>
         )}
 
+        {activeTab === 'financial' && (
+          <FinancialDashboard />
+        )}
+
         {activeTab === 'expenses' && (
           <div className="space-y-6">
             <div className="flex justify-between items-center">
               <h2 className="text-2xl font-bold text-gray-900">Expense Management</h2>
-              <div className="text-sm text-gray-600">
-                {expenses.length} total expenses
+              <div className="flex items-center space-x-4">
+                <div className="flex space-x-2">
+                  <button
+                    onClick={() => handleExportExpenses('excel')}
+                    className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 flex items-center space-x-2"
+                  >
+                    <span>📊</span>
+                    <span>Export Excel</span>
+                  </button>
+                  <button
+                    onClick={() => handleExportExpenses('csv')}
+                    className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 flex items-center space-x-2"
+                  >
+                    <span>📄</span>
+                    <span>Export CSV</span>
+                  </button>
+                </div>
+                <div className="text-sm text-gray-600">
+                  {expenses.length} total expenses
+                </div>
               </div>
             </div>
 
@@ -689,6 +772,170 @@ const AdminDashboard = () => {
               </div>
             </div>
           </div>
+        )}
+
+        {/* Attendance Tab */}
+        {activeTab === 'attendance' && (
+          <div className="space-y-6">
+            <div className="flex justify-between items-center">
+              <h2 className="text-2xl font-bold text-gray-900">Attendance Management</h2>
+              
+              {/* Month/Year Selector */}
+              <div className="flex space-x-4">
+                <select
+                  value={selectedMonth}
+                  onChange={(e) => {
+                    setSelectedMonth(parseInt(e.target.value));
+                    fetchAttendanceSummary();
+                  }}
+                  className="border border-gray-300 rounded-md px-3 py-2"
+                >
+                  {['January', 'February', 'March', 'April', 'May', 'June',
+                    'July', 'August', 'September', 'October', 'November', 'December'].map((month, index) => (
+                    <option key={index} value={index + 1}>
+                      {month}
+                    </option>
+                  ))}
+                </select>
+                
+                <select
+                  value={selectedYear}
+                  onChange={(e) => {
+                    setSelectedYear(parseInt(e.target.value));
+                    fetchAttendanceSummary();
+                  }}
+                  className="border border-gray-300 rounded-md px-3 py-2"
+                >
+                  {Array.from({ length: 3 }, (_, i) => new Date().getFullYear() - i).map(year => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Attendance Summary Cards */}
+            {attendanceSummary && attendanceSummary.users && (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div className="bg-blue-50 p-4 rounded-lg">
+                  <h3 className="text-sm font-medium text-blue-800">Total Employees</h3>
+                  <p className="text-2xl font-bold text-blue-900">
+                    {attendanceSummary.users.length}
+                  </p>
+                </div>
+                
+                <div className="bg-green-50 p-4 rounded-lg">
+                  <h3 className="text-sm font-medium text-green-800">Total Working Hours</h3>
+                  <p className="text-2xl font-bold text-green-900">
+                    {attendanceSummary.users.reduce((sum, user) => sum + parseFloat(user.total_hours || 0), 0).toFixed(1)}h
+                  </p>
+                </div>
+                
+                <div className="bg-purple-50 p-4 rounded-lg">
+                  <h3 className="text-sm font-medium text-purple-800">Average Hours/Employee</h3>
+                  <p className="text-2xl font-bold text-purple-900">
+                    {attendanceSummary.users.length > 0 ? 
+                      (attendanceSummary.users.reduce((sum, user) => sum + parseFloat(user.total_hours || 0), 0) / attendanceSummary.users.length).toFixed(1) : 0}h
+                  </p>
+                </div>
+                
+                <div className="bg-orange-50 p-4 rounded-lg">
+                  <h3 className="text-sm font-medium text-orange-800">Present Days (Total)</h3>
+                  <p className="text-2xl font-bold text-orange-900">
+                    {attendanceSummary.users.reduce((sum, user) => sum + parseInt(user.present_days || 0), 0)}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Employee Attendance Table */}
+            {attendanceSummary && attendanceSummary.users && (
+              <div className="bg-white shadow rounded-lg overflow-hidden">
+                <div className="px-6 py-4 border-b border-gray-200">
+                  <h3 className="text-lg font-medium text-gray-900">
+                    Employee Working Hours - {['January', 'February', 'March', 'April', 'May', 'June',
+                      'July', 'August', 'September', 'October', 'November', 'December'][selectedMonth - 1]} {selectedYear}
+                  </h3>
+                </div>
+                
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Employee
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Total Hours
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Avg Hours/Day
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Present Days
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Absent Days
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Attendance %
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="bg-white divide-y divide-gray-200">
+                      {attendanceSummary.users.map((user) => {
+                        const attendancePercentage = user.total_days > 0 ? 
+                          ((user.present_days / user.total_days) * 100).toFixed(1) : 0;
+                        
+                        return (
+                          <tr key={user.id} className="hover:bg-gray-50">
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <div className="text-sm font-medium text-gray-900">{user.user_name}</div>
+                              <div className="text-sm text-gray-500">{user.username}</div>
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <div className="text-sm font-bold text-gray-900">
+                                {parseFloat(user.total_hours || 0).toFixed(1)}h
+                              </div>
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <div className="text-sm text-gray-900">
+                                {parseFloat(user.avg_hours_per_day || 0).toFixed(1)}h
+                              </div>
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <div className="text-sm text-green-600 font-medium">
+                                {user.present_days || 0}
+                              </div>
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <div className="text-sm text-red-600 font-medium">
+                                {user.absent_days || 0}
+                              </div>
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <div className={`text-sm font-medium ${
+                                attendancePercentage >= 90 ? 'text-green-600' :
+                                attendancePercentage >= 75 ? 'text-yellow-600' : 'text-red-600'
+                              }`}>
+                                {attendancePercentage}%
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Reports Tab */}
+        {activeTab === 'reports' && (
+          <Reports />
         )}
 
         {/* Task Assignment Tab */}

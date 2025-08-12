@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import NotificationPanel from './NotificationPanel';
 
 const Layout = () => {
   const { user, logout } = useAuth();
@@ -16,6 +17,7 @@ const Layout = () => {
   const navigation = user?.role === 'admin' ? [
     { name: 'Admin Dashboard', href: '/admin', icon: '🏢' },
     { name: 'User Dashboard', href: '/dashboard', icon: '📊' },
+    { name: 'Financial', href: '/financial', icon: '📈' },
     { name: 'Expenses', href: '/expenses', icon: '💰' },
     { name: 'Leaves', href: '/leaves', icon: '🏖️' },
     { name: 'Tasks', href: '/tasks', icon: '📋' },
@@ -24,6 +26,7 @@ const Layout = () => {
     { name: 'Departments', href: '/departments', icon: '🏢' },
   ] : [
     { name: 'Dashboard', href: '/dashboard', icon: '📊' },
+    { name: 'Financial', href: '/financial', icon: '📈' },
     { name: 'My Expenses', href: '/expenses', icon: '💰' },
     { name: 'My Leaves', href: '/leaves', icon: '🏖️' },
     { name: 'My Tasks', href: '/tasks', icon: '📋' },
@@ -77,6 +80,7 @@ const Layout = () => {
                     Welcome, {user.firstName}
                   </span>
                   <div className="flex items-center space-x-2">
+                    <NotificationPanel />
                     <Link
                       to="/profile"
                       className="text-gray-400 hover:text-gray-500 p-2 rounded-full hover:bg-gray-100"

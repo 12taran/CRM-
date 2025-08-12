@@ -1,18 +1,15 @@
 FROM node:18-alpine
 
+# Install build dependencies for bcrypt
+RUN apk add --no-cache make gcc g++ python3
+
 WORKDIR /app
 
-# Copy package files
 COPY package*.json ./
-
-# Install dependencies
 RUN npm install
 
-# Copy source code
 COPY . .
 
-# Expose port
 EXPOSE 3001
 
-# Start the application
-CMD ["npm", "run", "dev"]
+CMD ["node", "server-simple.js"]
